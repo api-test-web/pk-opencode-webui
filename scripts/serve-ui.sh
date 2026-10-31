@@ -5,8 +5,12 @@ set -eu
 usage() {
   cat <<'EOF'
 Usage: scripts/serve-ui.sh [uptime_minutes] [opencode_version]
+       scripts/serve-ui.sh --view
+       scripts/serve-ui.sh --cancel [run_id]
 
 Dispatches the Serve Web UI workflow and prints its Cloudflare quick-tunnel URL.
+Use --view to show running workflow IDs and their age in minutes.
+Use --cancel to cancel the newest running workflow, or pass a specific run ID.
 The GitHub CLI must be installed and authenticated (gh auth login).
 EOF
 }
@@ -16,10 +20,56 @@ if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
   exit 0
 fi
 
-uptime_minutes=${1:-300}
-opencode_version=${2:-1.19.3}
 workflow=.github/workflows/serve-ui.yml
 repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+
+if [ "${1:-}" = "--view" ] || [ "${1:-}" = "view" ]; then
+  runs=$(gh run list \
+    --repo "$repo" \
+    --workflow "$workflow" \
+    --status in_progress \
+    --limit 100 \
+    --json databaseId,status,createdAt \
+    --jq '.[] | select(.status == "in_progress") | [.databaseId, ((now - (.createdAt | fromdateiso8601)) / 60 | floor), .createdAt] | @tsv')
+  if [ -z "$runs" ]; then
+    echo "No Serve Web UI runners are currently running."
+    exit 0
+  fi
+  printf 'RUN_ID\tAGE_MINUTES\tSTARTED_AT\n%s\n' "$runs"
+  exit 0
+fi
+
+if [ "${1:-}" = "--cancel" ] || [ "${1:-}" = "cancel" ]; then
+  run_id=${2:-}
+  if [ -z "$run_id" ]; then
+    run_id=$(gh run list \
+      --repo "$repo" \
+      --workflow "$workflow" \
+      --status in_progress \
+      --limit 100 \
+      --json databaseId,status \
+      --jq '[.[] | select(.status == "in_progress")][0].databaseId // empty')
+  else
+    run_id=$(gh run list \
+      --repo "$repo" \
+      --workflow "$workflow" \
+      --status in_progress \
+      --limit 100 \
+      --json databaseId,status \
+      --jq '.[] | select(.status == "in_progress") | .databaseId | tostring' \
+      | awk -v id="$run_id" '$0 == id { print; exit }')
+  fi
+  if [ -z "$run_id" ]; then
+    echo "No matching running Serve Web UI workflow run found." >&2
+    exit 1
+  fi
+  echo "Cancelling Serve Web UI run $run_id..." >&2
+  gh run cancel "$run_id" --repo "$repo"
+  exit 0
+fi
+
+uptime_minutes=${1:-300}
+opencode_version=${2:-1.19.3}
 started_at=$(date -u +%s)
 
 case "$uptime_minutes" in
