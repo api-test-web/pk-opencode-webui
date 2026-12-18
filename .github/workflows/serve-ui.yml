@@ -25,6 +25,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
+      - name: Register this runner's temporary SSH key
+        env:
+          GH_TOKEN: ${{ secrets.FILMYSTAR_GH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "FILMYSTAR_GH_TOKEN secret is required to register a temporary SSH key on Filmystar."
+            exit 1
+          fi
+          KEY_FILE="$RUNNER_TEMP/filmystar-runner-key"
+          KEY_ID_FILE="$RUNNER_TEMP/filmystar-runner-key-id"
+          ssh-keygen -q -t ed25519 -N "" -C "gha-serve-ui-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -f "$KEY_FILE"
+          KEY_ID=$(gh api --method POST user/keys \
+            --field title="gha-serve-ui-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --field key="$(cat "$KEY_FILE.pub")" --jq .id)
+          printf '%s\n' "$KEY_ID" > "$KEY_ID_FILE"
+          git config --global core.sshCommand "ssh -i $KEY_FILE -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -98,3 +115,14 @@ jobs:
         run: |
           echo "Serving $PUBLIC_URL for ${{ inputs.uptime_minutes }} minutes"
           sleep $(( ${{ inputs.uptime_minutes }} * 60 ))
+
+      - name: Remove this runner's temporary SSH key
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FILMYSTAR_GH_TOKEN }}
+        run: |
+          KEY_ID_FILE="$RUNNER_TEMP/filmystar-runner-key-id"
+          if [ -s "$KEY_ID_FILE" ] && [ -n "$GH_TOKEN" ]; then
+            gh api --method DELETE "user/keys/$(cat "$KEY_ID_FILE")"
+          fi
+          rm -f "$RUNNER_TEMP/filmystar-runner-key" "$RUNNER_TEMP/filmystar-runner-key.pub" "$KEY_ID_FILE"
