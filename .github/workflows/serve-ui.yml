@@ -46,6 +46,11 @@ jobs:
             --field key="$(cat "$KEY_FILE.pub")" --jq .id)
           printf '%s\n' "$KEY_ID" > "$KEY_ID_FILE"
           git config --global core.sshCommand "ssh -i $KEY_FILE -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+          SSH_RESULT=$(ssh -T -i "$KEY_FILE" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 git@github.com 2>&1 || true)
+          case "$SSH_RESULT" in
+            *"Hi Filmystar!"*) echo "SSH authentication verified as Filmystar." ;;
+            *) echo "$SSH_RESULT"; exit 1 ;;
+          esac
 
       - name: Checkout repository
         uses: actions/checkout@v4
