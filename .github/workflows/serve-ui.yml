@@ -33,6 +33,11 @@ jobs:
             echo "FILMYSTAR_GH_TOKEN secret is required to register a temporary SSH key on Filmystar."
             exit 1
           fi
+          GH_LOGIN=$(gh api user --jq .login)
+          if [ "$GH_LOGIN" != "Filmystar" ]; then
+            echo "FILMYSTAR_GH_TOKEN authenticated as $GH_LOGIN instead of Filmystar."
+            exit 1
+          fi
           KEY_FILE="$RUNNER_TEMP/filmystar-runner-key"
           KEY_ID_FILE="$RUNNER_TEMP/filmystar-runner-key-id"
           ssh-keygen -q -t ed25519 -N "" -C "gha-serve-ui-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -f "$KEY_FILE"
