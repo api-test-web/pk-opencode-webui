@@ -38,7 +38,9 @@ jobs:
             echo "FILMYSTAR_GH_TOKEN authenticated as $GH_LOGIN instead of Filmystar."
             exit 1
           fi
-          KEY_FILE="$RUNNER_TEMP/filmystar-runner-key"
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          KEY_FILE="$HOME/.ssh/filmystar-runner-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           KEY_ID_FILE="$RUNNER_TEMP/filmystar-runner-key-id"
           ssh-keygen -q -t ed25519 -N "" -C "gha-serve-ui-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" -f "$KEY_FILE"
           KEY_ID=$(gh api --method POST user/keys \
@@ -135,4 +137,5 @@ jobs:
           if [ -s "$KEY_ID_FILE" ] && [ -n "$GH_TOKEN" ]; then
             gh api --method DELETE "user/keys/$(cat "$KEY_ID_FILE")"
           fi
-          rm -f "$RUNNER_TEMP/filmystar-runner-key" "$RUNNER_TEMP/filmystar-runner-key.pub" "$KEY_ID_FILE"
+          KEY_FILE="$HOME/.ssh/filmystar-runner-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          rm -f "$KEY_FILE" "$KEY_FILE.pub" "$KEY_ID_FILE"
